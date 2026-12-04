@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10131d">
+  <title>Afroj FF Tournament</title>
+  <style>
+    :root{--bg:#10131d;--panel:#1b2030;--muted:#aab2c5;--accent:#ffb000;--line:#30384d}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:#fff;font:16px system-ui,Arial}
+    header{padding:24px 16px;background:linear-gradient(135deg,#20283c,#111521);border-bottom:1px solid var(--line)}
+    .wrap{max-width:980px;margin:auto;padding:16px}h1{margin:0 0 6px;font-size:26px}p{color:var(--muted);line-height:1.5}
+    .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.tabs button,.btn{border:0;border-radius:10px;padding:11px 14px;background:var(--accent);color:#171717;font-weight:700;cursor:pointer}
+    .tabs button{background:#293147;color:#fff}.tabs button.active{background:var(--accent);color:#171717}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:16px}
+    .muted{color:var(--muted);font-size:14px}.pill{display:inline-block;background:#30384d;border-radius:20px;padding:4px 9px;font-size:12px;margin:3px 4px 3px 0}
+    label{display:block;margin:10px 0 5px;color:#d9deea;font-size:14px}input,select{width:100%;padding:12px;border-radius:9px;border:1px solid var(--line);background:#111725;color:#fff}
+    .btn{margin-top:14px;width:100%}.notice{padding:12px;border-radius:10px;background:#282f42;color:#e8edf8;font-size:14px;margin:12px 0}
+    .hidden{display:none}footer{text-align:center;padding:24px;color:var(--muted);font-size:13px}
+    button:disabled{opacity:.55;cursor:not-allowed}
+  </style>
+</head>
+<body>
+<header><div class="wrap"><h1>🔥 Afroj FF Tournament</h1><div class="muted">Free Fire India • Free Fire MAX</div><p>Apna game aur mode chuno, phir available tournament ke liye registration bhejo.</p></div></header>
+<main class="wrap">
+  <div class="tabs">
+    <button class="active" data-tab="home">Tournaments</button>
+    <button data-tab="register">Registration</button>
+    <button data-tab="admin">Admin Login</button>
+  </div>
+  <section id="home">
+    <div class="grid" id="tournamentList"><div class="card">Tournaments load ho rahe hain…</div></div>
+  </section>
+  <section id="register" class="hidden">
+    <div class="card">
+      <h2>Player Registration</h2>
+      <div class="notice">Sirf test ya authorized tournament ke liye details bharein. Kisi ka password, OTP ya UPI PIN kabhi na maangein.</div>
+      <form id="regForm">
+        <label>Player Name</label><input name="playerName" maxlength="40" required>
+        <label>In-Game Name</label><input name="inGameName" maxlength="40" required>
+        <label>Game UID</label><input name="gameUid" inputmode="numeric" maxlength="24" required>
+        <label>Game</label><select name="game"><option>Free Fire India</option><option>Free Fire MAX</option></select>
+        <label>Mode</label><select name="mode"><option>Solo</option><option>Duo</option><option>Squad</option></select>
+        <label>Tournament</label><select name="tournamentId" id="tournamentChoice" required><option value="">Loading tournaments…</option></select>
+        <button class="btn" id="regSubmit">Submit Registration</button>
+      </form>
+      <p id="regMessage" class="muted" role="status"></p>
+    </div>
+  </section>
+  <section id="admin" class="hidden">
+    <div class="card">
+      <h2>Admin Login</h2>
+      <p class="muted">Admin account ko Firebase Authentication mein pehle create karna hoga. Public registration page par admin password kabhi hard-code na karein.</p>
+      <form id="loginForm">
+        <label>Admin Email</label><input type="email" name="email" required>
+        <label>Password</label><input type="password" name="password" required>
+        <button class="btn">Login</button>
+      </form>
+      <p id="adminMessage" class="muted" role="status"></p>
+      <button class="btn hidden" id="logoutBtn" type="button">Logout</button>
+    </div>
+  </section>
+</main>
+<footer>Afroj FF Tournament • Demo starter — live use se pehle Firebase security rules set karna zaroori hai.</footer>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+  import { getFirestore, collection, getDocs, addDoc, serverTimestamp, query, orderBy } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+  import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+
+  // Firebase Web Config (project: afroj-turnament)
+  const firebaseConfig = {
+    apiKey: "AIzaSyCuWx2qb-d4qKLE9bHdV9W3ufoJE984Ld4",
+    authDomain: "afroj-turnament.firebaseapp.com",
+    projectId: "afroj-turnament",
+    storageBucket: "afroj-turnament.firebasestorage.app",
+    messagingSenderId: "955362455222",
+    appId: "1:955362455222:web:919f8d71f3db6071970017",
+    measurementId: "G-FDVN028762"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+  const auth = getAuth(app);
+  const tournamentList = document.querySelector("#tournamentList");
+  const tournamentChoice = document.querySelector("#tournamentChoice");
+  let tournaments = [];
+
+  document.querySelectorAll("[data-tab]").forEach(btn => btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("active", b === btn));
+    ["home","register","admin"].forEach(id => document.getElementById(id).classList.toggle("hidden", id !== btn.dataset.tab));
+  }));
+
+  function safeText(v){ return String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+  async function loadTournaments(){
+    try {
+      const snap = await getDocs(collection(db, "tournaments"));
+      tournaments = snap.docs.map(d => ({id:d.id, ...d.data()}));
+      if (!tournaments.length) {
+        tournamentList.innerHTML = '<div class="card">Abhi koi tournament listed nahi hai. Admin ko Firestore mein tournaments add karne honge.</div>';
+        tournamentChoice.innerHTML = '<option value="">No tournament available</option>';
+        return;
+      }
+      tournamentList.innerHTML = tournaments.map(t => `
+        <article class="card">
+          <h3>${safeText(t.title || "Tournament")}</h3>
+          <span class="pill">${safeText(t.game || "Game not set")}</span>
+          <span class="pill">${safeText(t.mode || "Mode not set")}</span>
+          <span class="pill">${safeText(t.status || "upcoming")}</span>
+          <p class="muted">${safeText(t.description || "Tournament details coming soon.")}</p>
+        </article>`).join("");
+      tournamentChoice.innerHTML = '<option value="">Tournament chunein</option>' + tournaments.map(t =>
+        `<option value="${safeText(t.id)}">${safeText(t.title || "Tournament")} — ${safeText(t.mode || "")}</option>`).join("");
+    } catch(e) {
+      tournamentList.innerHTML = '<div class="card">Tournament load nahi hue. Firebase Firestore rules aur connection check karna hoga.</div>';
+      tournamentChoice.innerHTML = '<option value="">Load failed</option>';
+      console.error(e);
+    }
+  }
+
+  document.querySelector("#regForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const data = Object.fromEntries(new FormData(form).entries());
+    const msg = document.querySelector("#regMessage");
+    const submit = document.querySelector("#regSubmit");
+    if (!/^\d{5,24}$/.test(data.gameUid)) { msg.textContent = "Game UID mein 5 se 24 digits daalein."; return; }
+    submit.disabled = true; msg.textContent = "Registration bhej rahe hain…";
+    try {
+      await addDoc(collection(db, "registrations"), {
+        playerName: data.playerName.trim(),
+        inGameName: data.inGameName.trim(),
+        gameUid: data.gameUid.trim(),
+        game: data.game,
+        mode: data.mode,
+        tournamentId: data.tournamentId,
+        status: "pending",
+        createdAt: serverTimestamp()
+      });
+      msg.textContent = "Registration request submit ho gayi. Admin approval pending hai.";
+      form.reset();
+    } catch(err) {
+      msg.textContent = "Registration save nahi hui. Firebase Authentication/Firestore security rules set karne honge.";
+      console.error(err);
+    } finally { submit.disabled = false; }
+  });
+
+  document.querySelector("#loginForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(e.currentTarget).entries());
+    const msg = document.querySelector("#adminMessage");
+    try { await signInWithEmailAndPassword(auth, data.email, data.password); msg.textContent = "Login successful."; }
+    catch(err) { msg.textContent = "Login nahi hua. Firebase Authentication mein Email/Password enable aur admin account create karein."; }
+  });
+  document.querySelector("#logoutBtn").addEventListener("click", () => signOut(auth));
+  onAuthStateChanged(auth, user => {
+    document.querySelector("#logoutBtn").classList.toggle("hidden", !user);
+    if (user) document.querySelector("#adminMessage").textContent = "Logged in: " + user.email + ". Admin permissions rules mein alag se set karni hongi.";
+  });
+
+  loadTournaments();
+</script>
+</body>
+</html>
